@@ -30,6 +30,8 @@ export function CommonBoard({
   const totalIn = inflow[0] + inflow[1];
   const totalOut = common.items.reduce((sum, item) => sum + item.amount, 0);
   const left = totalIn - totalOut;
+  // 집에 쓰는 돈(장보기 · 공과금 등)을 하나도 안 적었으면 「남아요」라고 칭찬하지 않는다: 안 적은 건지 정말 남는 건지 모르니까.
+  const noHouseholdOut = !common.items.some((item) => item.amount > 0 && !PERSONAL_IN_COMMON.test(item.name));
   const max = Math.max(totalIn, totalOut, 1);
 
   const share = people.map((person) =>
@@ -49,7 +51,9 @@ export function CommonBoard({
       <section className="summary-main common-hero">
         <span className="hero-label"><Users size={16} /> {common.name}</span>
         <strong>{won(left)}</strong>
-        <p className="hero-sub">{left >= 0 ? "매달 남아요" : "매달 모자라요"} · 들어옴 {shortWon(totalIn)} · 나감 {shortWon(totalOut)}</p>
+        <p className="hero-sub">
+          {noHouseholdOut && totalIn > 0 ? "장보기 · 공과금을 적으면 남는지 보여요" : left >= 0 ? "매달 남아요" : "매달 모자라요"} · 들어옴 {shortWon(totalIn)} · 나감 {shortWon(totalOut)}
+        </p>
         {/* 들어옴(두 사람 몫) · 나감 두 줄 막대: 같은 눈금 */}
         <div className="common-bars" role="img" aria-label={`들어옴 ${won(totalIn)}, 나감 ${won(totalOut)}`}>
           <div className="common-bar in" style={{ width: `${(totalIn / max) * 100}%` }}>
@@ -64,6 +68,10 @@ export function CommonBoard({
           <span><i className="out" /> 나감 {shortWon(totalOut)}</span>
         </div>
       </section>
+
+      {noHouseholdOut && totalIn > 0 && (
+        <p className="manager-tip tip"><TriangleAlert size={14} /><span>아래 「나가는 것」에 장보기 · 전기 · 가스 · 외식을 대략이라도 넣어 주세요. 둘이 살면 보통 여기서 가장 많이 나가요.</span></p>
+      )}
 
       {totalIn === 0 && (
         <p className="manager-tip tip"><TriangleAlert size={14} /><span>각자 생활비 바구니에 「공동 통장」 항목을 넣으면 여기로 들어오는 돈이 잡혀요.</span></p>

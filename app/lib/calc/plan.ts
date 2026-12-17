@@ -92,6 +92,8 @@ export type AppState = {
   shareRule: "income" | "half";
   // 공동 통장(예: 토스 모임통장): 들어오는 돈은 각자 바구니의 「공동 통장」 항목에서 가져오고, 나가는 것만 여기에 적는다.
   common: CommonAccount;
+  // 아직 손대지 않은 예시 칸(연봉 · 비과세 · 자산 · 집 조건). 값이 예시와 우연히 같아도(비과세 20만) 한 번 고치면 빠진다.
+  samples: SampleField[];
 };
 
 export type CommonAccount = { name: string; items: BucketItem[] };
@@ -198,7 +200,43 @@ export const initialState: AppState = {
   ],
   shareRule: "income",
   common: { name: "모임통장", items: [] },
+  samples: [],
 };
+
+// 예시 칸과 그 값을 읽는 법. 값이 바뀌면(touchSamples) 목록에서 빠진다.
+export const SAMPLE_FIELDS = {
+  "p0.annualGross": (s: AppState) => s.people[0].annualGross,
+  "p0.monthlyNonTaxable": (s: AppState) => s.people[0].monthlyNonTaxable,
+  "p1.annualGross": (s: AppState) => s.people[1].annualGross,
+  "p1.monthlyNonTaxable": (s: AppState) => s.people[1].monthlyNonTaxable,
+  "plan.currentAssets": (s: AppState) => s.plan.currentAssets,
+  "house.targetPrice": (s: AppState) => s.house.targetPrice,
+  "house.monthlySaving": (s: AppState) => s.house.monthlySaving,
+  "house.otherCosts": (s: AppState) => s.house.otherCosts,
+};
+export type SampleField = keyof typeof SAMPLE_FIELDS;
+const SAMPLE_KEYS = Object.keys(SAMPLE_FIELDS) as SampleField[];
+initialState.samples = [...SAMPLE_KEYS];
+
+// 사람이 고친 칸은 예시 목록에서 뺀다(page.tsx의 모든 화면 쪽 변경이 이걸 거친다).
+export const touchSamples = (prev: AppState, next: AppState): AppState => {
+  const samples = next.samples.filter((key) => SAMPLE_FIELDS[key](prev) === SAMPLE_FIELDS[key](next));
+  return samples.length === next.samples.length ? next : { ...next, samples };
+};
+
+// 예시 목록이 생기기 전 저장값: 값이 예시와 같을 때만 예시로 본다.
+// 단, 그 사람 연봉을 고쳤거나 실제 실수령을 넣었으면 그 사람 칸은 모두 우리 숫자로 본다.
+function inferSamples(state: AppState): SampleField[] {
+  const touchedPerson = (index: 0 | 1) =>
+    state.people[index].annualGross !== initialState.people[index].annualGross || state.people[index].actualNet > 0;
+  return SAMPLE_KEYS.filter((key) => {
+    if (SAMPLE_FIELDS[key](state) !== SAMPLE_FIELDS[key](initialState)) return false;
+    if (key.startsWith("p0.")) return !touchedPerson(0);
+    if (key.startsWith("p1.")) return !touchedPerson(1);
+    return true;
+  });
+}
+export const isSample = (state: AppState, key: SampleField) => state.samples.includes(key);
 
 // 저장된 값에서 기본값과 같은 종류인 항목만 가져온다. 새 항목이 생겨도 예전 저장값이 깨지지 않는다.
 export function mergeDefaults<T extends Record<string, unknown>>(defaults: T, source: unknown): T {
@@ -216,7 +254,7 @@ export function mergeDefaults<T extends Record<string, unknown>>(defaults: T, so
 export function restoreState(saved: unknown): AppState {
   const data = saved && typeof saved === "object" ? (saved as Partial<AppState>) : {};
   const people = Array.isArray(data.people) ? data.people : [];
-  return {
+  const restored: AppState = {
     people: [0, 1].map((index) => {
       const person = renameDefault(mergeDefaults(initialState.people[index], people[index]), index === 0 ? "나" : "배우자", index === 0 ? "남편" : "아내");
       const raw = (people[index] as Partial<Person> | undefined)?.buckets;
@@ -233,7 +271,12 @@ export function restoreState(saved: unknown): AppState {
     wishes: Array.isArray(data.wishes) ? data.wishes.flatMap(cleanWish) : initialState.wishes,
     shareRule: data.shareRule === "half" ? "half" : "income",
     common: cleanCommon(data.common),
+    samples: [],
   };
+  restored.samples = Array.isArray(data.samples)
+    ? SAMPLE_KEYS.filter((key) => (data.samples as unknown[]).includes(key))
+    : inferSamples(restored);
+  return restored;
 }
 
 // 예전 기본 이름(나 · 배우자)은 「누가 주인」처럼 읽혀서 남편 · 아내로 바꾼다. 직접 바꾼 이름은 그대로 둔다.

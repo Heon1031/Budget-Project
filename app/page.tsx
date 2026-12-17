@@ -14,6 +14,8 @@ import {
   calculateSalary,
   computeFlow,
   initialState,
+  isSample,
+  touchSamples,
   restoreState,
   newId,
   type AppState,
@@ -57,7 +59,7 @@ function startMonthlyWish(state: AppState, wish: Wish): AppState {
 function exampleNote(state: AppState): { text: string; tab: "buckets" | "settings" } | null {
   const sampleItems = state.people.some((person) => person.buckets.some((bucket) => bucket.items.some((item) => item.example === true)));
   if (sampleItems) return { text: "옅은 숫자는 예시예요 · 칸을 눌러 우리 숫자를 넣어 주세요", tab: "buckets" };
-  const sampleGross = state.people.filter((person, index) => person.annualGross === initialState.people[index].annualGross);
+  const sampleGross = state.people.filter((_, index) => isSample(state, index === 0 ? "p0.annualGross" : "p1.annualGross"));
   if (sampleGross.length) return { text: `${sampleGross.map((person) => person.name).join(" · ")} 연봉이 아직 예시예요 · 설정에서 넣어 주세요`, tab: "settings" };
   return null;
 }
@@ -173,9 +175,11 @@ export default function Home() {
   const moveDate = state.house.moveDate || defaultMoveDate();
   const houseCalc = calculateHouse(state.house, annualIncome, state.plan.currentAssets, moveDate);
 
-  const update = (patch: Partial<AppState>) => setState((current) => ({ ...current, ...patch }));
+  // 화면에서 고친 값은 모두 여기를 거쳐, 손댄 예시 칸을 예시 목록에서 뺀다.
+  const edit = (change: (current: AppState) => AppState) => setState((current) => touchSamples(current, change(current)));
+  const update = (patch: Partial<AppState>) => edit((current) => ({ ...current, ...patch }));
   const updatePerson = (index: 0 | 1, patch: Partial<Person>) =>
-    setState((current) => {
+    edit((current) => {
       const people = [...current.people] as [Person, Person];
       people[index] = { ...people[index], ...patch };
       return { ...current, people };
@@ -235,14 +239,16 @@ export default function Home() {
             flow={flow}
             names={names}
             onChange={(wishes) => update({ wishes })}
-            onStartMonthly={(wish) => setState((current) => startMonthlyWish(current, wish))}
+            onStartMonthly={(wish) => edit((current) => startMonthlyWish(current, wish))}
           />
         )}
         {tab === "house" && (
           <HousingBoard
             house={state.house}
             moveDate={moveDate}
-            onChange={(patch) => setState((current) => ({ ...current, house: { ...current.house, ...patch } }))}
+            onChange={(patch) => edit((current) => ({ ...current, house: { ...current.house, ...patch } }))}
+            samples={state.samples}
+            onTouched={(key) => setState((current) => ({ ...current, samples: current.samples.filter((item) => item !== key) }))}
             annualIncome={annualIncome}
             currentAssets={state.plan.currentAssets}
             monthlyNet={flow.totalNet}

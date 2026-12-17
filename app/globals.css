@@ -910,3 +910,9 @@ li.is-example .icon-ghost { opacity: .6; }
 .reset-card { display: grid; gap: 4px; }
 .reset-card p { margin: 0; }
 .reset-button { justify-self: start; margin-top: 0; color: var(--bad); }
+
+/* 해볼까 예시: 「예시」 표시 + 한 번에 지우기, 판정 줄도 옅게(우리 계획처럼 읽히지 않게) */
+.example-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.example-head .text-button { min-height: 44px; flex: none; }
+.example-chip { margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--ink-3); font-size: 12px; font-style: normal; font-weight: 700; vertical-align: 1px; }
+.wish-list li.is-example .verdict-line { opacity: .75; }

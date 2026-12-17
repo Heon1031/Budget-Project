@@ -75,6 +75,24 @@ export function BucketBoard({
       items: bucket.items.map((item) => ({ ...item })),
     })));
   };
+  // 매니저 한마디: 지금 가장 중요한 한 가지 + 바로 맞추기.
+  // 100%를 넘거나 모자랄 때만 위에 붙여 두고, 딱 맞으면 일반 줄로 내려 스크롤할 때 바구니가 더 많이 보이게 한다.
+  const balanced = !over && pf.allocatedPercent >= 99.95;
+  const manager = (
+    <>
+      <p className={`manager-tip ${advice.tone}`}>
+        <Sparkles size={14} />
+        <span>{advice.text}</span>
+      </p>
+      {advice.actions.length > 0 && (
+        <div className="manager-actions">
+          {advice.actions.map((action, index) => (
+            <button key={action.label} className={index === 0 ? "first" : ""} onClick={() => setBuckets(action.buckets)}>{action.label}</button>
+          ))}
+        </div>
+      )}
+    </>
+  );
   // 합계 막대 위에 기준 때 경계(점선): 어느 바구니가 얼마나 움직였는지 한눈에
   const barTotal = Math.max(100, pf.allocatedPercent);
   const ghostMarks = confirmed && pending > 0 && pf.net > 0
@@ -115,19 +133,9 @@ export function BucketBoard({
           {over && <i className="over-zone" style={{ left: `${(100 / pf.allocatedPercent) * 100}%` }} />}
           {ghostMarks.map((at, index) => <i key={index} className="ghost-mark" style={{ left: `${(at / barTotal) * 100}%` }} />)}
         </div>
-        {/* 매니저 한마디: 지금 가장 중요한 한 가지 + 바로 맞추기 */}
-        <p className={`manager-tip ${advice.tone}`}>
-          <Sparkles size={14} />
-          <span>{advice.text}</span>
-        </p>
-        {advice.actions.length > 0 && (
-          <div className="manager-actions">
-            {advice.actions.map((action, index) => (
-              <button key={action.label} className={index === 0 ? "first" : ""} onClick={() => setBuckets(action.buckets)}>{action.label}</button>
-            ))}
-          </div>
-        )}
+        {!balanced && manager}
       </div>
+      {balanced && manager}
 
       {/* 비율을 바꾸면 바로 따라 움직이는 두 숫자. 월 실수령은 작게 아래에. */}
       <section className="summary-main split-hero">

@@ -194,6 +194,9 @@ function ConnectedCard({
         <button onClick={onSync}>지금 맞추기</button>
       </div>
 
+      {/* 열쇠는 폰 안에만 있어서, 폰(또는 브라우저 저장소)이 하나뿐이면 지워지는 순간 서버 기록을 못 연다. */}
+      <p className="badge warn"><TriangleAlert size={14} /> 기록을 여는 열쇠는 연결한 폰 안에만 있어요. 상대 폰을 아직 연결 안 했다면 복구 코드를 꼭 따로 저장해 두세요.</p>
+
       <details className="explain">
         <summary><ShieldCheck size={14} /> 복구 코드</summary>
         <p>두 폰을 함께 잃어버렸을 때 쓰는 코드예요. 비밀번호 관리 앱 같은 안전한 곳에만 저장하세요. 이 코드가 있으면 누구나 기록을 열 수 있어요.</p>

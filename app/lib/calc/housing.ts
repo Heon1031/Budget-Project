@@ -113,6 +113,19 @@ export function calculateHouse(house: HousePlan, annualIncome: number, currentAs
   return { ltv, byLtv, byCap, byDsr, loan, limitedBy, tax, broker, needCash, haveNow, months, willHave, gap, neededMonthly, payment, contract };
 }
 
+// 지금 모으는 속도(잔금일에 가질 돈)로 살 수 있는 가장 비싼 집값. 필요한 현금은 집값이 오를수록 늘어나서 반씩 좁혀 찾는다.
+export function affordablePrice(house: HousePlan, annualIncome: number, currentAssets: number, moveDate: string) {
+  let low = 0;
+  let high = 5_000_000_000;
+  for (let step = 0; step < 40; step += 1) {
+    const mid = (low + high) / 2;
+    const calc = calculateHouse({ ...house, targetPrice: mid }, annualIncome, currentAssets, moveDate);
+    if (calc.needCash <= calc.willHave) low = mid;
+    else high = mid;
+  }
+  return Math.floor(low / 1_000_000) * 1_000_000;
+}
+
 // 잔금일 기준 할 일. 날짜는 일반적인 안내이고 계약마다 다르다.
 export const HOUSE_STEPS: { id: string; offsetDays: number; title: string; detail: string }[] = [
   { id: "loan-check", offsetDays: -180, title: "대출 한도 미리 알아보기", detail: "은행 2~3곳에서 한도·금리 상담. 정책대출(디딤돌 등) 자격도 확인" },

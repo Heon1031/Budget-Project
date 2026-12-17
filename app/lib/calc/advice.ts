@@ -6,6 +6,7 @@ import type { Bucket, BucketFlow, PersonFlow } from "./plan";
 //     · 적어 둔 항목(고정지출) 밑으로는 줄이라고 하지 않는다 · 방금 만진 바구니는 빼고 고른다
 //  2) 쓰기 바구니 항목이 바구니 돈보다 많음 → 그만큼 % 늘리기
 //  3) 100%가 안 됨 → 「저축에 넣기」 · 「용돈에 넣기」 중 고르게(저축이 50% 밑이면 저축을 먼저)
+//  3-2) 예비 · 여행이 합쳐 3% 밑 → 경조사 · 병원 · 명절처럼 가끔 크게 나가는 돈 자리를 먼저 만들기(용돈 · 여유 있는 쓰기 바구니에서)
 //  4) 쓰기 바구니에 항목보다 10만 원 넘게(2% 이상) 여유 → 저축이나 용돈으로 옮겨도 됨(생활비는 맨 뒤)
 //  4-2) 저축 바구니 돈이 항목에 덜 담김 → 항목 늘리기 안내
 //  5) 저축이 50% 밑 → 조금씩 옮겨 보기(바로 맞추기 없음)
@@ -18,6 +19,8 @@ export type Advice = {
 };
 
 const SAVE_GOAL = 50;
+// 가끔 크게 나가는 돈(경조사 · 병원 · 명절 · 가전) 자리: 예비 + 여행이 이만큼은 있어야 카드값이 밀리지 않는다.
+const IRREGULAR_MIN = 3;
 const SPARE_MIN = 100_000;
 
 const money = (value: number) => {
@@ -52,6 +55,8 @@ export function adviseBuckets(buckets: Bucket[], pf: PersonFlow, justChanged?: s
   const save = flows.find((bucket) => bucket.kind === "save");
   const free = flows.find((bucket) => bucket.kind === "free");
   const total = Math.round(pf.allocatedPercent * 10) / 10;
+  const reserve = flows.find((bucket) => bucket.id === "b-spare");
+  const irregular = flows.filter((bucket) => bucket.id === "b-spare" || bucket.id === "b-trip").reduce((sum, bucket) => sum + bucket.percent, 0);
 
   // 1) 100% 넘음: 줄일 수 있는 만큼(항목 밑으로는 안 내려감)을 보고 쉬운 바구니부터 2개
   if (total > 100.05) {
@@ -98,15 +103,36 @@ export function adviseBuckets(buckets: Bucket[], pf: PersonFlow, justChanged?: s
     const restMoney = (net * rest) / 100;
     const targets = [save, free].filter((bucket): bucket is BucketFlow => Boolean(bucket) && bucket!.id !== justChanged);
     if (save && save.percent >= SAVE_GOAL) targets.reverse();
+    if (reserve && irregular < IRREGULAR_MIN && reserve.id !== justChanged) targets.unshift(reserve);
     const lowSave = Boolean(save && save.percent < SAVE_GOAL);
-    const parts = targets.map((bucket) =>
-      bucket.kind === "save" ? `${bucket.name}에 넣으면 1년에 ${money(restMoney * 12)} 더 모여요` : `${bucket.name}에 넣어 마음 편히 써도 좋아요`,
+    const parts = targets.slice(0, 2).map((bucket) =>
+      bucket.id === reserve?.id
+        ? `${bucket.name}에 넣어 경조사 · 병원 같은 돈을 미리 떼 두면 좋아요`
+        : bucket.kind === "save" ? `${bucket.name}에 넣으면 1년에 ${money(restMoney * 12)} 더 모여요` : `${bucket.name}에 넣어 마음 편히 써도 좋아요`,
     );
     return {
       tone: lowSave ? "tip" : "good",
       text: `${rest}%(${money(restMoney)})가 남아요.${parts.length ? ` ${parts.join(" · ")}.` : " 어느 바구니에 넣을지 골라 주세요."}`,
-      actions: targets.map((bucket) => ({ label: `${bucket.name} +${rest}%`, buckets: setPercent(buckets, { [bucket.id]: rest }) })),
+      actions: targets.slice(0, 2).map((bucket) => ({ label: `${bucket.name} +${rest}%`, buckets: setPercent(buckets, { [bucket.id]: rest }) })),
     };
+  }
+
+  // 3-2) 가끔 크게 나가는 돈 자리가 없음: 용돈 · 여유 있는 쓰기 바구니에서 예비로 옮기기
+  if (reserve && irregular < IRREGULAR_MIN && reserve.id !== justChanged) {
+    const move = Math.ceil(IRREGULAR_MIN - irregular);
+    const donors = flows
+      .filter((bucket) => bucket.id !== reserve.id && bucket.id !== justChanged && bucket.kind !== "save")
+      .map((bucket) => ({ bucket, room: Math.floor(bucket.planned > 0 ? pct(bucket.left) : bucket.percent) }))
+      .filter((option) => option.room >= move)
+      .sort((a, b) => b.room - a.room)
+      .slice(0, 2);
+    if (donors.length) {
+      return {
+        tone: "tip",
+        text: `경조사 · 병원 · 명절처럼 가끔 크게 나가는 돈 자리가 없어요. ${move}%(${money((net * move) / 100)})를 ${ro(reserve.name)} 떼 두면 그달 카드값이 밀리지 않아요.`,
+        actions: donors.map(({ bucket }) => ({ label: `${bucket.name}에서 ${move}%`, buckets: setPercent(buckets, { [bucket.id]: -move, [reserve.id]: move }) })),
+      };
+    }
   }
 
   // 4) 쓰기 바구니에 여유

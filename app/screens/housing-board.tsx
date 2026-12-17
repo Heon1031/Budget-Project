@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { Banknote, CalendarDays, Check, CircleHelp, House, Landmark, Newspaper, Percent, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import { Ring } from "./charts";
 import { MoneyField, RateInput, koreanWon, shortWon } from "./fields";
-import { HOUSE_STEPS, RULES, calculateHouse, initialHouse, stepDate, type HousePlan } from "../lib/calc/housing";
+import { HOUSE_STEPS, RULES, affordablePrice, calculateHouse, stepDate, type HousePlan } from "../lib/calc/housing";
+import type { SampleField } from "../lib/calc/plan";
 import type { MarketInfo } from "../lib/server/market";
 
 // 1년 안 내 집 마련: 필요한 현금, 대출 가능액(추정), 모자란 돈, 매달 더 모을 돈, 잔금일 기준 할 일.
@@ -17,6 +18,8 @@ export function HousingBoard({
   currentAssets,
   monthlyNet,
   unassigned,
+  samples,
+  onTouched,
 }: {
   house: HousePlan;
   moveDate: string;
@@ -25,6 +28,9 @@ export function HousingBoard({
   currentAssets: number;
   monthlyNet: number;
   unassigned: number;
+  samples: SampleField[];
+  // 예시 칸에 손댐(예시와 같은 숫자를 쳐도 우리 숫자로)
+  onTouched: (key: SampleField) => void;
 }) {
   const [market, setMarket] = useState<MarketInfo | null>(null);
   useEffect(() => {
@@ -41,6 +47,11 @@ export function HousingBoard({
   const calc = calculateHouse(house, annualIncome, currentAssets, moveDate);
   const paymentShare = monthlyNet > 0 ? (calc.payment / monthlyNet) * 100 : 0;
   const today = new Date().toISOString().slice(0, 10);
+  // 모자랄 때는 「매달 ○ 모아야」보다 「지금 속도면 살 수 있는 집값」을 먼저 보여 준다(월급보다 큰 숫자는 의욕만 꺾음).
+  const canBuy = calc.gap > 0 ? affordablePrice(house, annualIncome, currentAssets, moveDate) : 0;
+  const sample = (key: SampleField) => samples.includes(key);
+  // 할 일 날짜: 올해면 「12/01」, 해가 다르면 「27.12.01」.
+  const shortDate = (date: string) => (date.slice(0, 4) === today.slice(0, 4) ? date.slice(5).replace("-", "/") : date.slice(2).replace(/-/g, "."));
   const limitText = {
     ltv: `집값의 ${Math.round(calc.ltv * 100)}%(LTV) 기준`,
     cap: "집값 구간별 대출 상한 기준",
@@ -60,7 +71,13 @@ export function HousingBoard({
             <small>모일 돈 {shortWon(calc.willHave)} / 필요 {shortWon(calc.needCash)}</small>
           </div>
         </div>
-        {calc.gap > 0 && <p className="badge warn"><TriangleAlert size={14} /> 매달 {shortWon(calc.neededMonthly)} 모아야 맞아요</p>}
+        {calc.gap > 0 && (
+          <p className="badge warn">
+            <TriangleAlert size={14} /> 지금 속도면 {canBuy > 0 ? `${koreanWon(canBuy)} 집까지 돼요` : "잔금일까지 계약금도 어려워요"}
+            {calc.neededMonthly <= monthlyNet && ` · 목표 집은 매달 ${shortWon(calc.neededMonthly)}`}
+          </p>
+        )}
+        {sample("house.targetPrice") && <p className="muted small">목표 집값은 아직 예시예요 · 아래 「우리 조건」에서 바꿔 주세요</p>}
 
         <div className="price-bar" role="img" aria-label={`집값 ${koreanWon(house.targetPrice)} 중 대출 ${koreanWon(calc.loan)}, 내 돈 ${koreanWon(house.targetPrice - calc.loan)}`}>
           <span className="loan" style={{ flexGrow: calc.loan }} />
@@ -118,21 +135,21 @@ export function HousingBoard({
       <section className="card">
         <h3 className="card-title"><SlidersHorizontal size={18} /> 우리 조건</h3>
         <div className="form-grid">
-          <MoneyField label="목표 집값" example={house.targetPrice === initialHouse.targetPrice} value={house.targetPrice} onChange={(targetPrice) => onChange({ targetPrice })} />
+          <MoneyField label="목표 집값" example={sample("house.targetPrice")} value={house.targetPrice} onChange={(targetPrice) => { onChange({ targetPrice }); onTouched("house.targetPrice"); }} />
           <label className="field">
             <span>잔금일(입주 예정일)</span>
             <input className="plain-input" type="date" value={moveDate} onChange={(event) => onChange({ moveDate: event.target.value })} />
           </label>
           <MoneyField
             label="매달 집 목돈"
-            example={house.monthlySaving === initialHouse.monthlySaving}
+            example={sample("house.monthlySaving")}
             hint={unassigned > 0 ? `여유 ${shortWon(unassigned)}` : "여유 없음"}
             value={house.monthlySaving}
-            onChange={(monthlySaving) => onChange({ monthlySaving })}
+            onChange={(monthlySaving) => { onChange({ monthlySaving }); onTouched("house.monthlySaving"); }}
           />
           <MoneyField label="돌려받을 전세보증금" value={house.jeonseDeposit} onChange={(jeonseDeposit) => onChange({ jeonseDeposit })} />
           <MoneyField label="기존 대출 1년 상환액" value={house.existingAnnualDebt} onChange={(existingAnnualDebt) => onChange({ existingAnnualDebt })} />
-          <MoneyField label="등기·이사·기타 비용" example={house.otherCosts === initialHouse.otherCosts} value={house.otherCosts} onChange={(otherCosts) => onChange({ otherCosts })} />
+          <MoneyField label="등기·이사·기타 비용" example={sample("house.otherCosts")} value={house.otherCosts} onChange={(otherCosts) => { onChange({ otherCosts }); onTouched("house.otherCosts"); }} />
         </div>
         <div className="toggle-group wide">
           <button className={house.capitalArea ? "active" : ""} onClick={() => onChange({ capitalArea: true })}>수도권·규제</button>
@@ -171,7 +188,7 @@ export function HousingBoard({
                   <input type="checkbox" checked={done} onChange={(event) => onChange({ done: { ...house.done, [step.id]: event.target.checked } })} />
                   <span>
                     <b>{step.title}</b>
-                    <small title={step.detail}>{date.slice(5).replace("-", "/")}{late ? " · 지났어요" : ""}</small>
+                    <small title={step.detail}>{shortDate(date)}{late ? " · 지났어요" : ""}</small>
                   </span>
                 </label>
               </li>

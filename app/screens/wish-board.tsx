@@ -68,6 +68,8 @@ export function WishBoard({
   onStartMonthly: (wish: Wish) => void;
 }) {
   const [draft, setDraft] = useState<Wish>(() => ({ id: newId("w"), name: "", amount: 0, kind: "once", owner: 0 }));
+  const isExample = (wish: Wish) => initialState.wishes.some((example) => example.id === wish.id);
+  const exampleCount = wishes.filter(isExample).length;
   const ownerName = (owner: Owner) => (owner === "both" ? "둘이" : names[owner]);
   const ownerIcon = (owner: Owner) => (owner === "both" ? Users : User);
 
@@ -109,15 +111,21 @@ export function WishBoard({
 
       {wishes.length > 0 && (
         <section className="card">
+          {exampleCount > 0 && (
+            <div className="example-head">
+              <p className="muted small">옅은 것 {exampleCount}개는 예시예요 · 우리 것을 담고 지워 주세요</p>
+              <button className="text-button" onClick={() => onChange(wishes.filter((wish) => !isExample(wish)))}>예시 지우기</button>
+            </div>
+          )}
           <ul className="wish-list">
             {wishes.map((wish) => {
               const verdict = judgeWish(wish, flow);
               const OwnerIcon = ownerIcon(wish.owner);
               return (
-                <li key={wish.id} className={initialState.wishes.some((example) => example.id === wish.id) ? "is-example" : ""}>
+                <li key={wish.id} className={isExample(wish) ? "is-example" : ""}>
                   <div className="wish-head">
                     <span>
-                      <b>{wish.name}</b>
+                      <b>{wish.name}{isExample(wish) && <em className="example-chip">예시</em>}</b>
                       <small><OwnerIcon size={12} /> {ownerName(wish.owner)} · {wish.kind === "once" ? <Zap size={12} /> : <Repeat size={12} />} {shortWon(wish.amount)}</small>
                     </span>
                     <div className="icon-actions">
